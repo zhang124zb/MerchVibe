@@ -1,0 +1,97 @@
+# Template for separate HTTPS virtual hosts. Replace DNS names and certificate paths.
+# Listen for Java upstreams only on loopback or on an ingress-only private network.
+# Use authenticated private transport if the upstreams are on another host.
+
+server {
+    listen 443 ssl http2;
+    server_name studio.example.invalid;
+    ssl_certificate /run/tls/user/fullchain.pem;
+    ssl_certificate_key /run/tls/user/key.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_session_cache shared:MerchVibeTLS:10m;
+    ssl_session_timeout 1d;
+    ssl_session_tickets off;
+    root /srv/guangxu/user;
+    client_max_body_size 64k;
+
+    add_header Strict-Transport-Security "max-age=31536000" always;
+    add_header X-Content-Type-Options nosniff always;
+    add_header Referrer-Policy same-origin always;
+    add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'" always;
+
+    proxy_set_header X-Studio-Gateway-Assertion "";
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header X-Forwarded-For "";
+    proxy_set_header Forwarded "";
+
+    # Java enforces 5 MiB for images and 25 MiB for MP4 canvas uploads.
+    location = /api/v1/assets/reference-images {
+        client_max_body_size 10m;
+        proxy_pass http://127.0.0.1:8080;
+    }
+    location ~ "^/api/v1/canvas/projects/[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}/assets$" {
+        client_max_body_size 25m;
+        proxy_pass http://127.0.0.1:8080;
+    }
+    location ~ "^/api/v1/canvas/projects/[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}/audio/music$" {
+        client_max_body_size 20m;
+        proxy_pass http://127.0.0.1:8080;
+    }
+    location ~ "^/api/v1/support/tickets/[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}/attachments$" {
+        client_max_body_size 10m;
+        proxy_pass http://127.0.0.1:8080;
+    }
+    location = /api/v1/generation/commerce/logo {
+        client_max_body_size 10m;
+        proxy_pass http://127.0.0.1:8080;
+    }
+    location /api/v1/ {
+        proxy_pass http://127.0.0.1:8080;
+    }
+    location /api/ { return 404; }
+    location / { try_files $uri $uri/ /index.html; }
+}
+
+server {
+    listen 443 ssl http2;
+    server_name ops.example.invalid;
+    ssl_certificate /run/tls/admin/fullchain.pem;
+    ssl_certificate_key /run/tls/admin/key.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_session_cache shared:MerchVibeTLS:10m;
+    ssl_session_timeout 1d;
+    ssl_session_tickets off;
+    root /srv/guangxu/admin;
+    client_max_body_size 64k;
+
+    add_header Strict-Transport-Security "max-age=31536000" always;
+    add_header X-Content-Type-Options nosniff always;
+    add_header Referrer-Policy same-origin always;
+    add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'" always;
+
+    location = /_gateway_check {
+        internal;
+        proxy_pass http://127.0.0.1:9000/verify;
+        proxy_pass_request_body off;
+        proxy_set_header Content-Length "";
+        proxy_set_header X-Studio-Gateway-Assertion "";
+        proxy_set_header X-Original-URI $request_uri;
+        proxy_set_header X-Forwarded-For $remote_addr;
+    }
+    location ^~ /api/admin/v1/ {
+        auth_request /_gateway_check;
+        auth_request_set $gateway_assertion $upstream_http_x_studio_gateway_assertion;
+        proxy_set_header X-Studio-Gateway-Assertion $gateway_assertion;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-For "";
+        proxy_set_header Forwarded "";
+        proxy_pass http://127.0.0.1:8081;
+    }
+    location /api/ { return 404; }
+    location / {
+        auth_request /_gateway_check;
+        try_files $uri $uri/ /index.html;
+    }
+}

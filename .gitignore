@@ -1,0 +1,36 @@
+# Local configuration and credentials
+.env
+.env.*
+!.env.example
+.private/
+test-config/providers.json
+test-config/providers.enc.json
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+
+# Dependencies, builds, and test workspaces
+runtime/
+__pycache__/
+*.py[cod]
+node_modules/
+.npm-cache/
+.verification/
+target/
+dist/
+artifacts/
+.work/
+*.log
+*.pid
+*.local
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+Desktop.ini
+*.tmp
+*.swp
+*~
+!.env.sample
